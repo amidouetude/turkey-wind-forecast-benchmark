@@ -97,4 +97,4 @@ SITE = {"hourly": True,
         "author": "Amidou Maiga",
         "role": "M.Sc. Energy Systems Engineering, Erciyes University",
         "repo": "https://github.com/amidouetude/turkey-wind-forecast-benchmark",
-        "linkedin": None}
+        "linkedin": "https://www.linkedin.com/in/amidou-maiga-etude"}
