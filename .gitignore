@@ -1,0 +1,8 @@
+# Données : jamais dans le dépôt (jeton EPİAŞ dans data/raw/.epias_tgt, données brutes)
+data/
+# Vidéos de travail (la vidéo publiée est copiée dans docs/media/)
+output/
+__pycache__/
+*.pyc
+# Notes privées de publication
+textes_publication.md

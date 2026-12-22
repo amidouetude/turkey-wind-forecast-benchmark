@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open-Source AI vs the Official Wind Forecast · Turkey 2026</title>
+<meta name="description" content="Can a zero-shot open-source time-series model (Chronos-2) plus a public weather forecast match EPİAŞ's official day-ahead wind forecast for Turkey? A leakage-aware backtest on 2026.">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1117; --card: #161922; --line: #262a36; --grid: #2c3040;
+    --ink: #e8e8ea; --ink2: #9a9ca5; --ink3: #6b6f7c;
+    --off: #f2b33d; --ai: #5fd0e0; --act: #e8e8ea; --leak: #e0645a; --dim: #6b6f7c;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; }
+  a { color: var(--ai); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 22px; }
+  header { padding: 56px 0 28px; border-bottom: 1px solid var(--line); }
+  .kicker { color: var(--ink2); font-size: 14px; letter-spacing: .04em; text-transform: uppercase; }
+  h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.12; margin: 10px 0 14px; letter-spacing: -.01em; }
+  .lede { font-size: 19px; color: #c9cad0; max-width: 760px; margin: 0; }
+  .byline { margin-top: 18px; color: var(--ink2); font-size: 15px; }
+  .byline a { margin-left: 12px; }
+  section { padding: 44px 0 8px; }
+  h2 { font-size: 24px; margin: 0 0 6px; }
+  .sub { color: var(--ink2); margin: 0 0 18px; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 26px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  .tile .lab { color: var(--ink2); font-size: 13.5px; line-height: 1.35; display: flex; gap: 8px; align-items: center; }
+  .tile .num { font-size: 34px; font-weight: 700; margin-top: 6px; letter-spacing: -.01em; }
+  .tile .num.sm { font-size: 27px; margin-top: 9px; }
+  .tile .num small { font-size: 15px; font-weight: 400; color: var(--ink2); margin-left: 4px; }
+  .tile .note { color: var(--ink2); font-size: 13px; margin-top: 2px; }
+  .key { width: 14px; height: 3px; border-radius: 2px; flex: none; }
+  .verdict { margin-top: 18px; background: var(--card); border: 1px solid var(--line);
+             border-left: 3px solid var(--ink2); border-radius: 10px; padding: 14px 18px; }
+  .verdict b { color: var(--ink); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 16px 8px; }
+  .chart { width: 100%; height: 380px; }
+  .chart.tall { height: 420px; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+  .controls button { background: transparent; color: var(--ink2); border: 1px solid var(--line);
+                     border-radius: 999px; padding: 5px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+  .controls button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink2); font-weight: 600; }
+  .controls button:focus-visible { outline: 2px solid var(--ai); outline-offset: 2px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  video { width: 100%; border-radius: 12px; border: 1px solid var(--line); background: #000; display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--ink2); font-weight: 600; font-size: 13.5px; }
+  tr.leak td { color: var(--leak); }
+  details { margin-top: 10px; color: var(--ink2); }
+  summary { cursor: pointer; padding: 6px 0; }
+  .timeline { display: grid; grid-template-columns: 1.2fr 1fr 1.2fr; gap: 0; margin: 8px 0 6px; }
+  .tl { padding: 14px 16px; border: 1px solid var(--line); background: var(--card); }
+  .tl:first-child { border-radius: 10px 0 0 10px; }
+  .tl:last-child { border-radius: 0 10px 10px 0; }
+  .tl h3 { margin: 0 0 6px; font-size: 15px; }
+  .tl.now { border-color: var(--ai); }
+  .tl ul { margin: 0; padding-left: 18px; color: #c9cad0; font-size: 14.5px; }
+  .ok { color: var(--ai); } .no { color: var(--leak); }
+  .prose p, .prose li { color: #c9cad0; max-width: 820px; }
+  .prose h3 { margin: 22px 0 4px; font-size: 17px; }
+  code { background: #1d212c; border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; font-size: 14px; }
+  pre { background: #1d212c; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow: auto; font-size: 14px; }
+  footer { margin: 50px 0 0; padding: 26px 0 50px; border-top: 1px solid var(--line); color: var(--ink2); font-size: 14px; }
+  @media (max-width: 820px) {
+    .tiles { grid-template-columns: 1fr 1fr; }
+    .two, .timeline { grid-template-columns: 1fr; }
+    .tl:first-child { border-radius: 10px 10px 0 0; } .tl:last-child { border-radius: 0 0 10px 10px; }
+    .chart, .chart.tall { height: 340px; }
+    .tile .num.sm { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="kicker">Turkey · day-ahead wind power forecasting · 2026</div>
+    <h1>Can a free, open-source AI match the official wind forecast?</h1>
+    <p class="lede">Every day at 11:00, a general-purpose time-series model (Chronos-2, never trained on
+      Turkish data) forecast the next day's national wind generation, using only what was known at that moment.
+      Here is how it compares with the official day-ahead forecast published by EPİAŞ.</p>
+    <div class="byline"><span id="author"></span><span id="links"></span></div>
+
+    <div class="tiles" id="tiles"></div>
+    <div class="verdict" id="verdict"></div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section id="explorer">
+    <h2>Forecasts vs reality, hour by hour</h2>
+    <p class="sub" id="explorer-sub"></p>
+    <div class="controls" role="group" aria-label="Time range">
+      <button data-range="7">Last 7 days</button>
+      <button data-range="30" aria-pressed="true">Last 30 days</button>
+      <button data-range="90">Last 90 days</button>
+      <button data-range="all">Whole year</button>
+    </div>
+    <div class="card"><div class="chart tall" id="c-hourly" role="img"
+         aria-label="Line chart of actual wind generation, official forecast and AI forecast with its 5–95% band"></div></div>
+  </section>
+
+  <section id="months">
+    <h2>Who wins, month by month</h2>
+    <p class="sub">Average absolute error of each hourly forecast (MW). Lower is better.</p>
+    <div class="card"><div class="chart" id="c-monthly" role="img"
+         aria-label="Grouped bar chart of monthly mean absolute error, official vs AI"></div></div>
+    <details><summary>Table view</summary><table id="t-monthly"></table></details>
+  </section>
+
+  <section id="board">
+    <h2>Whole-year scoreboard</h2>
+    <p class="sub" id="board-sub"></p>
+    <div class="two">
+      <div class="card"><div class="chart" id="c-board" role="img"
+           aria-label="Horizontal bar chart of whole-year mean absolute error per model"></div></div>
+      <div>
+        <table id="t-board"></table>
+        <p class="sub" style="margin-top:14px" id="leak-text"></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="video">
+    <h2>The 30-second version</h2>
+    <p class="sub">The video I posted on LinkedIn and Instagram.</p>
+    <div style="max-width:520px"><video controls preload="none" playsinline poster="media/video_poster.jpg"
+         src="media/ia_vs_officiel_eolien_4x5.mp4"></video></div>
+  </section>
+
+  <section id="method" class="prose">
+    <h2>Method: no peeking at the future</h2>
+    <p class="sub">A backtest is only honest if, for every forecast, the model sees exactly what it could have seen at the time.</p>
+    <div class="timeline">
+      <div class="tl"><h3>Before D-1 11:00 · allowed</h3><ul>
+        <li class="ok">Wind generation up to D-1 10:00–11:00 (last ~85 days)</li>
+        <li class="ok">ECMWF wind-speed forecast at 100 m for 10 wind-farm provinces, from the run made ~2 days before each hour</li></ul></div>
+      <div class="tl now"><h3>D-1 11:00 · decision</h3><ul>
+        <li>Forecast issued for the 24 hours of day D</li>
+        <li>Day-ahead market closes around noon</li></ul></div>
+      <div class="tl"><h3>After 11:00 · forbidden</h3><ul>
+        <li class="no">Any later generation value</li>
+        <li class="no">Observed weather (ERA5 reanalysis) — used only to measure the leak</li></ul></div>
+    </div>
+
+    <h3>The models</h3>
+    <ul>
+      <li><b>Official forecast</b>: EPİAŞ Transparency Platform, renewable (wind) generation and day-ahead forecast dataset.</li>
+      <li><b>AI + wind forecast</b>: Chronos-2 (Amazon, open source), zero-shot: no training, no fine-tuning. Inputs: the past ~85 days of national wind generation and the ECMWF IFS 0.25° wind-speed forecast (Open-Meteo "previous runs" API) as covariates. Output: quantiles; the median is scored.</li>
+      <li><b>AI, no weather</b>: the same model with generation history only.</li>
+      <li><b>Persistence</b>: yesterday's last known hour (D-1 10:00–11:00) repeated for all of day D.</li>
+      <li><b>AI + observed weather (leak)</b>: ERA5 reanalysis instead of the forecast. Not a real forecast — a demonstration of how much leakage flatters a backtest.</li>
+    </ul>
+
+    <h3>Uncertainty bands</h3>
+    <p id="prob-text"></p>
+
+    <h3>Limits and open questions</h3>
+    <ul>
+      <li>One year (2026), one model, ten hand-picked locations.</li>
+      <li>EPİAŞ's publication time is not yet verified. If the official forecast is published after 11:00 on D-1, it used more recent information than the AI, so this comparison is, if anything, harsh on the AI.</li>
+      <li>A single snapshot of the official forecast, taken the evening before a target day, matched the archived version exactly: no sign of revision after publication. One observation is not proof.</li>
+      <li>The official forecast's large over-forecast in January–May may reflect curtailment or capacity changes; this was not investigated.</li>
+    </ul>
+
+    <h3>Reproduce it</h3>
+    <p>Code and step-by-step README: <a id="repo-link" href="#">GitHub repository</a>.
+      <span id="data-note"></span></p>
+<pre>python 00_login.py                  # EPİAŞ login (password typed, never stored)
+python 01_fetch_wind.py             # generation + official forecast
+python 07_fetch_weather_inputs.py   # ECMWF forecast (previous runs) + ERA5
+python 08_backtest_chronos_weather.py nwp
+python 09_compare_phase3.py         # scoreboard
+python 11_build_site.py             # this page</pre>
+  </section>
+
+  <footer>
+    <div id="foot"></div>
+    <div style="margin-top:8px">Data: EPİAŞ Transparency Platform · Weather: Open-Meteo.com (ECMWF IFS previous runs; ERA5, CC BY 4.0) ·
+      Model: Chronos-2 (Amazon, Apache-2.0) · Charts: Apache ECharts.</div>
+  </footer>
+</main>
+
+<script>
+const D = /*__DATA__*/null;
+const C = { off: "#f2b33d", ai: "#5fd0e0", act: "#e8e8ea", leak: "#e0645a", dim: "#6b6f7c",
+            ink: "#e8e8ea", ink2: "#9a9ca5", grid: "#2c3040", card: "#161922" };
+const fmt = v => v == null ? "–" : Math.round(v).toLocaleString("en-US");
+const el = (tag, props = {}, kids = []) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "style") e.setAttribute("style", v); else if (k in e) e[k] = v; else e.setAttribute(k, v);
+  }
+  for (const k of [].concat(kids)) e.append(k instanceof Node ? k : document.createTextNode(k));
+  return e;
+};
+
+// ---------- header ----------
+document.getElementById("author").textContent = `${D.site.author} · ${D.site.role}`;
+const links = document.getElementById("links");
+if (D.site.repo) links.append(el("a", { href: D.site.repo }, "Code on GitHub"));
+if (D.site.linkedin) links.append(el("a", { href: D.site.linkedin }, "LinkedIn"));
+document.getElementById("repo-link").href = D.site.repo || "#";
+
+const gain = 100 * (1 - D.mae.chronos2_nwp / D.mae.official);
+const tiles = [
+  { lab: "Official forecast (EPİAŞ)", key: C.off, num: fmt(D.mae.official), unit: "MW", note: "average hourly error" },
+  { lab: "Open-source AI + wind forecast", key: C.ai, num: fmt(D.mae.chronos2_nwp), unit: "MW", note: `${gain.toFixed(0)}% lower than official, whole year` },
+  { lab: "From June to December", key: C.off, num: `${fmt(D.split.off2)} vs ${fmt(D.split.ai2)}`, unit: "MW", sm: true, note: "official vs AI: the official forecast wins" },
+  { lab: "Leak inflation", key: C.leak, num: `${D.leak_pct.toFixed(0)}%`, unit: "", note: "how much better the AI looks with observed weather" },
+];
+const T = document.getElementById("tiles");
+for (const t of tiles) {
+  const num = el("div", { className: t.sm ? "num sm" : "num" }, [t.num]);
+  if (t.unit) num.append(el("small", {}, t.unit));
+  T.append(el("div", { className: "tile" }, [
+    el("div", { className: "lab" }, [el("span", { className: "key", style: `background:${t.key}` }), t.lab]),
+    num, el("div", { className: "note" }, t.note)]));
+}
+document.getElementById("verdict").append(
+  el("b", {}, "Verdict: a draw, not a knockout. "),
+  `January–May, the AI wins clearly (${fmt(D.split.ai1)} vs ${fmt(D.split.off1)} MW). ` +
+  `June–December, the official forecast wins (${fmt(D.split.off2)} vs ${fmt(D.split.ai2)} MW). ` +
+  `Evaluated on ${D.n_hours.toLocaleString("en-US")} hours (1 January – ${new Date(D.eval_end).toLocaleDateString("en-GB", { day: "numeric", month: "long" })} 2026); ` +
+  `mean generation ${fmt(D.mean_gen)} MW.`);
+
+// ---------- shared chart style ----------
+const axisStyle = {
+  axisLine: { lineStyle: { color: C.grid } }, axisTick: { show: false },
+  axisLabel: { color: C.ink2, fontSize: 12 }, splitLine: { lineStyle: { color: C.grid, width: 1 } } };
+const tip = { backgroundColor: "#1d212c", borderColor: "#2c3040", textStyle: { color: C.ink, fontSize: 13 },
+              extraCssText: "border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.4)" };
+const charts = [];
+const narrow = window.innerWidth < 600;      // légende sur deux lignes : plus de place en haut
+const mk = id => { const c = echarts.init(document.getElementById(id), null, { renderer: "canvas" }); charts.push(c); return c; };
+window.addEventListener("resize", () => charts.forEach(c => c.resize()));
+const lineKey = c => `<span style="display:inline-block;width:12px;height:2px;background:${c};vertical-align:middle;margin-right:6px"></span>`;
+
+// ---------- hourly explorer ----------
+(function () {
+  const sub = document.getElementById("explorer-sub");
+  const c = mk("c-hourly");
+  let x, act, off, ai, lo, band, unit, hourly = !!D.hourly;
+  if (hourly) {
+    x = D.hourly.t; act = D.hourly.actual; off = D.hourly.official; ai = D.hourly.ai;
+    lo = D.hourly.lo; band = D.hourly.hi.map((h, i) => h - lo[i]); unit = "MW";
+    sub.textContent = "Hourly values, MW. The shaded band is the AI's 5–95% range: it should contain the actual value about 90% of the time. Drag the slider to explore.";
+  } else {
+    x = D.daily.date; act = D.daily.actual; off = D.daily.official; ai = D.daily.ai; unit = "GW";
+    sub.textContent = "Daily averages, GW. Drag the slider to explore.";
+  }
+  const series = [];
+  if (hourly) {
+    series.push({ name: "lo", type: "line", data: lo, stack: "band", symbol: "none", lineStyle: { opacity: 0 }, silent: true, tooltip: { show: false } });
+    series.push({ name: "AI 5–95% range", type: "line", data: band, stack: "band", symbol: "none", lineStyle: { opacity: 0 },
+                  areaStyle: { color: C.ai, opacity: 0.16 }, silent: true });
+  }
+  series.push({ name: "Official forecast", type: "line", data: off, symbol: "none", lineStyle: { width: 2, color: C.off }, itemStyle: { color: C.off } });
+  series.push({ name: "AI + wind forecast", type: "line", data: ai, symbol: "none", lineStyle: { width: 2, color: C.ai }, itemStyle: { color: C.ai } });
+  series.push({ name: "Actual", type: "line", data: act, symbol: "none", lineStyle: { width: 2, color: C.act }, itemStyle: { color: C.act }, z: 5 });
+  c.setOption({
+    animation: false,
+    grid: { left: 58, right: 18, top: narrow ? 64 : 40, bottom: 70 },
+    legend: { top: 0, left: 0, textStyle: { color: C.ink2, fontSize: 13 }, itemWidth: 16, itemHeight: 3,
+              data: ["Actual", "Official forecast", "AI + wind forecast"].concat(hourly ? [{ name: "AI 5–95% range", icon: "rect", itemStyle: { color: "rgba(95,208,224,.35)" } }] : []) },
+    tooltip: Object.assign({ trigger: "axis", axisPointer: { type: "line", lineStyle: { color: C.ink2 } },
+      formatter: ps => {
+        const i = ps[0].dataIndex; const rows = [[C.act, "Actual", act[i]], [C.off, "Official", off[i]], [C.ai, "AI", ai[i]]];
+        let s = `<div style="color:${C.ink2};margin-bottom:4px">${x[i]}</div>`;
+        for (const [col, n, v] of rows) s += `<div>${lineKey(col)}<b>${unit === "MW" ? fmt(v) : v}</b> ${unit} <span style="color:${C.ink2}">${n}</span></div>`;
+        if (hourly) s += `<div style="color:${C.ink2};margin-top:4px">AI range ${fmt(lo[i])}–${fmt(D.hourly.hi[i])} MW</div>`;
+        return s; } }, tip),
+    xAxis: Object.assign({ type: "category", data: x, boundaryGap: false }, axisStyle,
+      { splitLine: { show: false }, axisLabel: { color: C.ink2, fontSize: 12, formatter: v => v.slice(5, 10) } }),
+    yAxis: Object.assign({ type: "value", min: 0 }, axisStyle),
+    dataZoom: [{ type: "inside" }, { type: "slider", height: 26, bottom: 14, borderColor: C.grid,
+      fillerColor: "rgba(95,208,224,.12)", handleStyle: { color: C.ink2 }, textStyle: { color: C.ink2 },
+      dataBackground: { lineStyle: { color: C.ink3 || "#6b6f7c" }, areaStyle: { color: "#232734" } } }],
+    series
+  });
+  const per = hourly ? 24 : 1;
+  const setRange = r => {
+    const n = x.length, start = r === "all" ? 0 : Math.max(0, n - Number(r) * per);
+    c.dispatchAction({ type: "dataZoom", startValue: start, endValue: n - 1 });
+    document.querySelectorAll(".controls button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.range === String(r))));
+  };
+  document.querySelectorAll(".controls button").forEach(b => b.addEventListener("click", () => setRange(b.dataset.range)));
+  setRange("30");
+})();
+
+// ---------- monthly ----------
+(function () {
+  const M = D.monthly, c = mk("c-monthly");
+  c.setOption({
+    animation: false, grid: { left: 50, right: 12, top: 40, bottom: 34 },
+    legend: { top: 0, left: 0, textStyle: { color: C.ink2, fontSize: 13 }, itemWidth: 14, itemHeight: 10 },
+    tooltip: Object.assign({ trigger: "axis", axisPointer: { type: "shadow", shadowStyle: { color: "rgba(255,255,255,.04)" } },
+      formatter: ps => `<div style="color:${C.ink2};margin-bottom:4px">${ps[0].name} 2026</div>` +
+        ps.map(p => `<div>${lineKey(p.color)}<b>${fmt(p.value)}</b> MW <span style="color:${C.ink2}">${p.seriesName}</span></div>`).join("") }, tip),
+    xAxis: Object.assign({ type: "category", data: M.month }, axisStyle, { splitLine: { show: false } }),
+    yAxis: Object.assign({ type: "value" }, axisStyle),
+    series: [
+      { name: "Official forecast", type: "bar", data: M.official, barGap: "8%", barCategoryGap: "28%",
+        itemStyle: { color: C.off, borderRadius: [4, 4, 0, 0] }, emphasis: { itemStyle: { opacity: 0.85 } } },
+      { name: "AI + wind forecast", type: "bar", data: M.ai,
+        itemStyle: { color: C.ai, borderRadius: [4, 4, 0, 0] }, emphasis: { itemStyle: { opacity: 0.85 } } }
+    ]
+  });
+  const t = document.getElementById("t-monthly");
+  t.append(el("tr", {}, [el("th", {}, "Month (2026)"), el("th", {}, "Official (MW)"), el("th", {}, "AI + wind forecast (MW)"), el("th", {}, "Lower error")]));
+  M.month.forEach((m, i) => t.append(el("tr", {}, [el("td", {}, m), el("td", {}, fmt(M.official[i])),
+    el("td", {}, fmt(M.ai[i])), el("td", {}, M.ai[i] < M.official[i] ? "AI" : "Official")])));
+})();
+
+// ---------- scoreboard ----------
+(function () {
+  const rows = [
+    ["persistence", "Repeat yesterday's last hour", C.dim],
+    ["chronos2", "AI, no weather", C.dim],
+    ["official", "Official forecast (EPİAŞ)", C.off],
+    ["chronos2_nwp", "AI + wind forecast", C.ai],
+    ["chronos2_era5_LEAK", "AI + observed weather (leak)", C.leak]];
+  document.getElementById("board-sub").textContent =
+    `Average absolute error over ${D.n_hours.toLocaleString("en-US")} hours (MW). Lower is better.`;
+  const c = mk("c-board");
+  const rev = rows.slice().reverse();
+  c.setOption({
+    animation: false, grid: { left: 8, right: 70, top: 8, bottom: 8, containLabel: true },
+    tooltip: Object.assign({ trigger: "item", formatter: p => `<b>${fmt(p.value)}</b> MW <span style="color:${C.ink2}">${p.name}</span>` }, tip),
+    xAxis: { type: "value", show: false, max: v => v.max * 1.12 },
+    yAxis: { type: "category", data: rev.map(r => r[1]), axisLine: { show: false }, axisTick: { show: false },
+             axisLabel: { color: C.ink, fontSize: 13, width: 150, overflow: "break" } },
+    series: [{ type: "bar", barWidth: "58%",
+      data: rev.map(r => ({ value: D.mae[r[0]], itemStyle: r[0].includes("LEAK")
+        ? { color: "rgba(224,100,90,.18)", borderColor: C.leak, borderWidth: 1.5, borderRadius: [0, 4, 4, 0],
+            decal: { symbol: "rect", dashArrayX: [1, 0], dashArrayY: [3, 5], rotation: -Math.PI / 4, color: "rgba(224,100,90,.75)" } }
+        : { color: r[2], borderRadius: [0, 4, 4, 0] } })),
+      label: { show: true, position: "right", color: C.ink, fontWeight: 600, formatter: p => fmt(p.value) + " MW" } }]
+  });
+  const t = document.getElementById("t-board");
+  t.append(el("tr", {}, [el("th", {}, "Model"), el("th", {}, "MAE (MW)"), el("th", {}, "vs official")]));
+  for (const [k, lab] of rows) {
+    const d = 100 * (D.mae[k] / D.mae.official - 1);
+    t.append(el("tr", { className: k.includes("LEAK") ? "leak" : "" },
+      [el("td", {}, lab), el("td", {}, fmt(D.mae[k])), el("td", {}, k === "official" ? "—" : `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(0)}%`)]));
+  }
+  document.getElementById("leak-text").textContent =
+    `The red bar is not a real forecast. Replacing the weather forecast with the weather that actually happened ` +
+    `(unknown at 11:00 the day before) makes the AI look ${D.leak_pct.toFixed(0)}% better than it really is. ` +
+    `It looks harmless in a backtest, and that is exactly why it is dangerous.`;
+})();
+
+// ---------- text bits ----------
+const P = D.prob;
+document.getElementById("prob-text").textContent =
+  `Both forecasts give uncertainty ranges (official ones were published until May 2026). On the hours where both exist, ` +
+  `the AI's pinball loss is ${fmt(P.chronos2_nwp.pinball)} MW against ${fmt(P.official.pinball)} MW for the official forecast (lower is better). ` +
+  `But the AI's 90% range contains the actual value only ${P.chronos2_nwp.cov90}% of the time (official: ${P.official.cov90}%): ` +
+  `the AI is a little overconfident, the official ranges a little too wide.`;
+document.getElementById("data-note").textContent = D.hourly
+  ? "The raw EPİAŞ files are not in the repository (the scripts download them with your own Transparency Platform account); this page embeds the 2026 hourly values used in the charts, for illustration."
+  : "Raw EPİAŞ data is not redistributed: the scripts download it with your own Transparency Platform account. This page only shows daily averages and errors.";
+document.getElementById("foot").textContent =
+  `${D.site.author} · ${D.site.role} · page built ${D.updated} from the project's scripts.`;
+</script>
+</body>
+</html>
