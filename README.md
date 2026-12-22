@@ -13,6 +13,7 @@ TSFM) peut-il battre la prévision officielle J+1 de la production éolienne tur
 | 4 | Vidéo 3 formats (année balayée jour par jour, tableau de scores, carton de fin) — `layout_video.py`, `10_animate.py` | ✅ |
 | 5 | Textes LinkedIn / Instagram + notes de vérification — `textes_publication.md` | ✅ |
 | 6 | Page web GitHub Pages (`docs/`) — `site_template.html`, `11_build_site.py` | ✅ (en ligne après publication) |
+| 7 | Prévision EN DIRECT quotidienne (GitHub Actions) — `12_live_daily.py`, `.github/workflows/daily-forecast.yml`, page `docs/live/` | en test |
 
 ## Phase 1 — mode d'emploi
 
@@ -114,6 +115,24 @@ EPİAŞ (`data/raw/.epias_tgt`) et les données brutes restent sur le PC.
 
 Mise à jour du site après une modification :
 `python 11_build_site.py` puis `git add -A`, `git commit -m "..."`, `git push`.
+
+## Phase 7 — prévision en direct (GitHub Actions)
+
+Chaque jour à ~11 h 20 (Istanbul), GitHub lance `12_live_daily.py` :
+1. prévision IA des 24 h du lendemain avec les seules données connues à 11 h
+   -> `docs/live/forecasts/<jour>.csv`, enregistré (commit) AVANT le jour prévu :
+   l'horodatage Git est la preuve publique d'absence de fuite ;
+2. photo de la prévision officielle pour le lendemain à cet instant
+   -> `docs/live/official_log.csv` (répond à « EPİAŞ publie-t-elle avant 11 h ? ») ;
+3. notation des jours passés -> `docs/live/scores.csv`, `docs/live/live.json` ;
+4. page : `docs/live/index.html` (lit live.json).
+
+Différence avec le backtest : pour le futur, la météo est la DERNIÈRE prévision ECMWF
+disponible au moment du calcul (le backtest prenait celle d'environ 2 jours avant) :
+légitime (elle existe à ce moment-là), un peu plus fraîche.
+Identifiants : Secrets GitHub `EPIAS_USERNAME` / `EPIAS_PASSWORD` (Settings > Secrets
+and variables > Actions). Sur le PC : `python 00_login.py` puis `python 12_live_daily.py`.
+La première prévision d'un jour fait foi : elle n'est jamais écrasée (sauf `--overwrite`).
 
 ## Règles anti-fuite (à savoir défendre)
 

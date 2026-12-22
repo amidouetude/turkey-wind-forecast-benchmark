@@ -205,6 +205,7 @@ const el = (tag, props = {}, kids = []) => {
 // ---------- header ----------
 document.getElementById("author").textContent = `${D.site.author} · ${D.site.role}`;
 const links = document.getElementById("links");
+links.append(el("a", { href: "live/" }, "Live daily forecast →"));
 if (D.site.repo) links.append(el("a", { href: D.site.repo }, "Code on GitHub"));
 if (D.site.linkedin) links.append(el("a", { href: D.site.linkedin }, "LinkedIn"));
 document.getElementById("repo-link").href = D.site.repo || "#";

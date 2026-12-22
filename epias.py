@@ -7,6 +7,7 @@ Authentification en 2 temps :
 Le TGT est obtenu par 00_login.py (saisie masquée) et gardé dans
 data/raw/.epias_tgt ; aucun mot de passe n'est écrit nulle part.
 """
+import os
 import sys
 import time
 
@@ -21,12 +22,27 @@ TGT_FILE = DATA_RAW / ".epias_tgt"
 TGT_MAX_AGE = 110          # minutes (le ticket expire à 120 min)
 
 
-def login(username, password):
+def request_tgt(username, password):
+    """Demande un ticket (TGT) ; ne l'écrit nulle part. Le mot de passe n'est jamais affiché."""
     r = requests.post(TGT_URL, data={"username": username, "password": password},
                       headers={"Accept": "text/plain"}, timeout=30)
     if r.status_code != 201:                 # 201 Created = ticket délivré
-        sys.exit(f"Échec d'authentification EPİAŞ (HTTP {r.status_code})")
-    TGT_FILE.write_text(r.text.strip(), encoding="utf-8")
+        sys.exit(f"EPİAŞ authentication failed (HTTP {r.status_code})")
+    return r.text.strip()
+
+
+def login(username, password):
+    TGT_FILE.write_text(request_tgt(username, password), encoding="utf-8")
+
+
+def tgt_from_env_or_file():
+    """Automatisation (GitHub Actions) : identifiants dans les variables
+    d'environnement EPIAS_USERNAME / EPIAS_PASSWORD (Secrets GitHub).
+    Sinon (sur ton PC) : ticket obtenu avant avec 00_login.py."""
+    user, pwd = os.environ.get("EPIAS_USERNAME"), os.environ.get("EPIAS_PASSWORD")
+    if user and pwd:
+        return request_tgt(user, pwd)
+    return get_tgt()
 
 
 def get_tgt():

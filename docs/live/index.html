@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live: Open-Source AI vs the Official Wind Forecast · Turkey</title>
+<meta name="description" content="Every day at 11:20 Istanbul time, an open-source AI forecasts tomorrow's Turkish wind generation and commits it to Git before the day starts. Then it is scored against the official EPİAŞ forecast.">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+<style>
+  :root { --bg:#0f1117; --card:#161922; --line:#262a36; --ink:#e8e8ea; --ink2:#9a9ca5;
+          --off:#f2b33d; --ai:#5fd0e0; --leak:#e0645a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; }
+  a { color: var(--ai); }
+  .wrap { max-width:1040px; margin:0 auto; padding:0 22px; }
+  header { padding:44px 0 24px; border-bottom:1px solid var(--line); }
+  .kicker { color:var(--ink2); font-size:14px; letter-spacing:.04em; text-transform:uppercase; }
+  .live-dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--ai);
+              margin-right:8px; vertical-align:1px; box-shadow:0 0 0 0 rgba(95,208,224,.6); animation:pulse 2s infinite; }
+  @keyframes pulse { 70% { box-shadow:0 0 0 9px rgba(95,208,224,0); } 100% { box-shadow:0 0 0 0 rgba(95,208,224,0); } }
+  @media (prefers-reduced-motion: reduce) { .live-dot { animation:none; } }
+  h1 { font-size:clamp(28px,4.4vw,40px); line-height:1.15; margin:10px 0 12px; }
+  .lede { font-size:18px; color:#c9cad0; max-width:780px; margin:0; }
+  .byline { margin-top:14px; color:var(--ink2); font-size:15px; }
+  .byline a { margin-right:14px; }
+  section { padding:38px 0 6px; }
+  h2 { font-size:23px; margin:0 0 6px; }
+  .sub { color:var(--ink2); margin:0 0 16px; }
+  .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-top:22px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 18px; }
+  .tile .lab { color:var(--ink2); font-size:13.5px; display:flex; gap:8px; align-items:center; }
+  .tile .num { font-size:30px; font-weight:700; margin-top:4px; }
+  .tile .num small { font-size:14px; font-weight:400; color:var(--ink2); margin-left:4px; }
+  .tile .note { color:var(--ink2); font-size:13px; }
+  .key { width:14px; height:3px; border-radius:2px; flex:none; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 16px 8px; }
+  .chart { width:100%; height:360px; }
+  table { width:100%; border-collapse:collapse; font-size:15px; font-variant-numeric:tabular-nums; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--line); text-align:right; }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--ink2); font-weight:600; font-size:13.5px; }
+  .prose p, .prose li { color:#c9cad0; max-width:820px; }
+  .empty { color:var(--ink2); padding:22px; text-align:center; }
+  footer { margin:46px 0 0; padding:24px 0 46px; border-top:1px solid var(--line); color:var(--ink2); font-size:14px; }
+  @media (max-width:820px) { .tiles { grid-template-columns:1fr 1fr; } .chart { height:320px; } }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="kicker"><span class="live-dot"></span>Live · updated daily at ~11:20 Istanbul time</div>
+  <h1>Tomorrow's wind power: open-source AI vs the official forecast</h1>
+  <p class="lede">Every day, the AI forecasts tomorrow's Turkish wind generation using only data known at 11:00.
+    The forecast file is committed to Git <b>before the day starts</b>, so its timestamp is public proof that it did not see the future.
+    Once the day is over, it is scored against the official EPİAŞ forecast.</p>
+  <div class="byline"><a href="../">← Backtest results (2026)</a><a id="hist" href="#">Forecast history on GitHub</a></div>
+  <div class="tiles" id="tiles"></div>
+</div></header>
+
+<main class="wrap">
+  <section>
+    <h2 id="fc-title">Forecast for tomorrow</h2>
+    <p class="sub" id="fc-sub"></p>
+    <div class="card"><div class="chart" id="c-fc" role="img" aria-label="AI forecast for tomorrow with 5–95% range, and official forecast if already published"></div></div>
+  </section>
+
+  <section>
+    <h2>Scored days</h2>
+    <p class="sub">Average absolute error per day (MW), once the actual generation is known. Lower is better.</p>
+    <div class="card" id="scores-card"><div class="chart" id="c-scores" role="img" aria-label="Daily mean absolute error, AI vs official"></div></div>
+    <table id="t-scores" style="margin-top:14px"></table>
+  </section>
+
+  <section>
+    <h2>Last 30 scored days, hour by hour</h2>
+    <p class="sub">Actual generation, official forecast and AI forecast (MW).</p>
+    <div class="card"><div class="chart" id="c-hourly" role="img" aria-label="Hourly actual generation versus both forecasts"></div></div>
+  </section>
+
+  <section class="prose">
+    <h2>When does EPİAŞ publish its forecast?</h2>
+    <p>At each daily run, the page also records whether the official forecast for tomorrow is already published, and for how many hours.
+      If it usually appears after 11:00, the official forecast uses more recent information than the AI.</p>
+    <table id="t-log"></table>
+  </section>
+
+  <section class="prose">
+    <h2>Rules</h2>
+    <ul>
+      <li>Decision time: 11:00 Istanbul (D-1). The AI sees wind generation only up to the 10:00–11:00 block.</li>
+      <li>Weather: ECMWF IFS 0.25° wind speed at 100 m for 10 wind-farm provinces (Open-Meteo), the latest forecast available when the job runs.</li>
+      <li>The first forecast committed for a day is the one that counts; it is never overwritten.</li>
+      <li>Official forecast scored in its archived version, downloaded after the day.</li>
+      <li>GitHub may start the daily job late, sometimes by an hour or more. The issue time of each forecast is shown in the table and in its file.</li>
+    </ul>
+  </section>
+
+  <footer id="foot">Data: EPİAŞ Transparency Platform · Weather: Open-Meteo.com (ECMWF IFS) · Model: Chronos-2 (Amazon, Apache-2.0)</footer>
+</main>
+
+<script>
+const C = { off:"#f2b33d", ai:"#5fd0e0", act:"#e8e8ea", ink:"#e8e8ea", ink2:"#9a9ca5", grid:"#2c3040" };
+const REPO = "https://github.com/amidouetude/turkey-wind-forecast-benchmark";
+document.getElementById("hist").href = REPO + "/commits/main/docs/live/forecasts";
+const fmt = v => v == null ? "–" : Math.round(v).toLocaleString("en-US");
+const el = (tag, props = {}, kids = []) => { const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) { if (k === "style") e.setAttribute("style", v); else e[k] = v; }
+  for (const k of [].concat(kids)) e.append(k instanceof Node ? k : document.createTextNode(String(k))); return e; };
+const axis = { axisLine:{ lineStyle:{ color:C.grid } }, axisTick:{ show:false },
+  axisLabel:{ color:C.ink2, fontSize:12 }, splitLine:{ lineStyle:{ color:C.grid } } };
+const tip = { backgroundColor:"#1d212c", borderColor:"#2c3040", textStyle:{ color:C.ink, fontSize:13 } };
+const key = c => `<span style="display:inline-block;width:12px;height:2px;background:${c};vertical-align:middle;margin-right:6px"></span>`;
+const charts = []; window.addEventListener("resize", () => charts.forEach(c => c.resize()));
+const mk = id => { const c = echarts.init(document.getElementById(id)); charts.push(c); return c; };
+const longDay = d => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday:"long", day:"numeric", month:"long", year:"numeric" });
+
+fetch("live.json", { cache: "no-store" }).then(r => r.json()).then(D => {
+  // tuiles
+  const T = D.totals, tiles = [
+    ["Days scored", null, T ? T.days : 0, "", T ? `AI better on ${T.days_ai_better} of ${T.days}` : "first score after tomorrow"],
+    ["Official forecast", C.off, T ? fmt(T.mae_official) : "–", "MW", "average hourly error, live"],
+    ["Open-source AI", C.ai, T ? fmt(T.mae_ai) : "–", "MW", "average hourly error, live"],
+    ["Next forecast", null, D.target_day.slice(5), "", `issued ${D.updated}`]];
+  const box = document.getElementById("tiles");
+  for (const [lab, col, num, unit, note] of tiles) {
+    const l = el("div", { className:"lab" }); if (col) l.append(el("span", { className:"key", style:`background:${col}` })); l.append(lab);
+    const n = el("div", { className:"num" }, [num]); if (unit) n.append(el("small", {}, unit));
+    box.append(el("div", { className:"tile" }, [l, n, el("div", { className:"note" }, note)]));
+  }
+
+  // prévision de demain
+  document.getElementById("fc-title").textContent = `Forecast for ${longDay(D.target_day)}`;
+  document.getElementById("fc-sub").textContent =
+    `Issued ${D.updated} (Istanbul) with generation observed up to the ${D.last_observed.slice(11)} block. ` +
+    (D.official_now ? `The official forecast was already published at that time (${D.official_now.t.length} hours).`
+                    : `The official forecast for that day was not yet published at that time.`);
+  const F = D.forecast, band = F.q95.map((h, i) => h - F.q05[i]);
+  const series = [
+    { name:"lo", type:"line", data:F.q05, stack:"b", symbol:"none", lineStyle:{ opacity:0 }, silent:true },
+    { name:"AI 5–95% range", type:"line", data:band, stack:"b", symbol:"none", lineStyle:{ opacity:0 }, areaStyle:{ color:C.ai, opacity:.16 }, silent:true },
+    { name:"AI forecast", type:"line", data:F.q50, symbol:"none", lineStyle:{ width:2, color:C.ai }, itemStyle:{ color:C.ai } }];
+  if (D.official_now) {
+    const m = Object.fromEntries(D.official_now.t.map((t, i) => [t, D.official_now.v[i]]));
+    series.push({ name:"Official forecast", type:"line", data:F.t.map(t => m[t] ?? null), symbol:"none", lineStyle:{ width:2, color:C.off }, itemStyle:{ color:C.off } });
+  }
+  mk("c-fc").setOption({ animation:false, grid:{ left:58, right:16, top:40, bottom:30 },
+    legend:{ top:0, left:0, textStyle:{ color:C.ink2 }, itemWidth:16, itemHeight:3,
+      data:["AI forecast", { name:"AI 5–95% range", icon:"rect", itemStyle:{ color:"rgba(95,208,224,.35)" } }].concat(D.official_now ? ["Official forecast"] : []) },
+    tooltip:Object.assign({ trigger:"axis", formatter: ps => { const i = ps[0].dataIndex;
+      let s = `<div style="color:${C.ink2}">${F.t[i]}</div><div>${key(C.ai)}<b>${fmt(F.q50[i])}</b> MW AI <span style="color:${C.ink2}">(${fmt(F.q05[i])}–${fmt(F.q95[i])})</span></div>`;
+      const o = ps.find(p => p.seriesName === "Official forecast"); if (o && o.value != null) s += `<div>${key(C.off)}<b>${fmt(o.value)}</b> MW official</div>`; return s; } }, tip),
+    xAxis:Object.assign({ type:"category", data:F.t, boundaryGap:false }, axis, { splitLine:{ show:false } }),
+    yAxis:Object.assign({ type:"value", min:0 }, axis), series });
+
+  // scores
+  const S = D.scores || [];
+  if (!S.length) {
+    document.getElementById("scores-card").replaceChildren(el("div", { className:"empty" }, "No day scored yet: the first score appears once a forecasted day is over."));
+  } else {
+    mk("c-scores").setOption({ animation:false, grid:{ left:58, right:16, top:40, bottom:30 },
+      legend:{ top:0, left:0, textStyle:{ color:C.ink2 }, itemWidth:14, itemHeight:10 },
+      tooltip:Object.assign({ trigger:"axis", axisPointer:{ type:"shadow", shadowStyle:{ color:"rgba(255,255,255,.04)" } } }, tip),
+      xAxis:Object.assign({ type:"category", data:S.map(s => s.day.slice(5)) }, axis, { splitLine:{ show:false } }),
+      yAxis:Object.assign({ type:"value" }, axis),
+      series:[{ name:"Official forecast", type:"bar", data:S.map(s => s.mae_official), itemStyle:{ color:C.off, borderRadius:[4,4,0,0] } },
+              { name:"AI + wind forecast", type:"bar", data:S.map(s => s.mae_ai), itemStyle:{ color:C.ai, borderRadius:[4,4,0,0] } }] });
+  }
+  const t = document.getElementById("t-scores");
+  t.append(el("tr", {}, ["Day", "Issued (Istanbul)", "AI (MW)", "Official (MW)", "Lower error"].map(h => el("th", {}, h))));
+  S.slice().reverse().forEach(s => t.append(el("tr", {}, [s.day, s.issued_at, fmt(s.mae_ai), fmt(s.mae_official),
+    s.mae_ai < s.mae_official ? "AI" : "Official"].map(v => el("td", {}, v)))));
+
+  // horaire
+  if (D.hourly) {
+    const Hh = D.hourly;
+    mk("c-hourly").setOption({ animation:false, grid:{ left:58, right:16, top:40, bottom:60 },
+      legend:{ top:0, left:0, textStyle:{ color:C.ink2 }, itemWidth:16, itemHeight:3 },
+      tooltip:Object.assign({ trigger:"axis" }, tip),
+      xAxis:Object.assign({ type:"category", data:Hh.t, boundaryGap:false }, axis, { splitLine:{ show:false }, axisLabel:{ color:C.ink2, formatter:v => v.slice(5, 10) } }),
+      yAxis:Object.assign({ type:"value", min:0 }, axis),
+      dataZoom:[{ type:"inside" }, { type:"slider", height:22, bottom:10, borderColor:C.grid, textStyle:{ color:C.ink2 } }],
+      series:[{ name:"Official forecast", type:"line", data:Hh.official, symbol:"none", lineStyle:{ width:2, color:C.off }, itemStyle:{ color:C.off } },
+              { name:"AI forecast", type:"line", data:Hh.ai, symbol:"none", lineStyle:{ width:2, color:C.ai }, itemStyle:{ color:C.ai } },
+              { name:"Actual", type:"line", data:Hh.actual, symbol:"none", z:5, lineStyle:{ width:2, color:C.act }, itemStyle:{ color:C.act } }] });
+  } else {
+    document.getElementById("c-hourly").replaceChildren(el("div", { className:"empty" }, "Appears after the first scored day."));
+  }
+
+  // journal de publication officielle
+  const L = document.getElementById("t-log");
+  L.append(el("tr", {}, ["Checked at (Istanbul)", "For day", "Official hours already published"].map(h => el("th", {}, h))));
+  (D.official_log || []).slice().reverse().forEach(r => L.append(el("tr", {}, [r.checked_at, r.target_day, `${r.official_hours_available} / 24`].map(v => el("td", {}, v)))));
+}).catch(err => {
+  document.getElementById("tiles").replaceChildren(el("div", { className:"empty" }, "Live data not available yet."));
+  console.error(err);
+});
+</script>
+</body>
+</html>
