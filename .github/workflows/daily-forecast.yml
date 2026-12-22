@@ -1,0 +1,56 @@
+# Prévision en direct : chaque jour vers 11 h 20 (Istanbul), l'IA prévoit le lendemain,
+# puis le fichier est enregistré (commit) dans le dépôt AVANT le jour prévu.
+# Identifiants EPİAŞ : Settings > Secrets and variables > Actions
+#   EPIAS_USERNAME, EPIAS_PASSWORD  (jamais dans le code, masqués dans les journaux)
+name: daily-forecast
+
+on:
+  schedule:
+    - cron: "20 8 * * *"        # 08:20 UTC = 11:20 Istanbul (UTC+3) ; GitHub peut démarrer en retard
+  workflow_dispatch:            # bouton « Run workflow » pour lancer à la main
+
+permissions:
+  contents: write               # autorise le commit des fichiers de prévision
+
+concurrency:
+  group: daily-forecast
+  cancel-in-progress: false
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-live.txt
+
+      - name: Cache the Chronos-2 model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-chronos-2-v1
+
+      - name: Install (PyTorch CPU only, then the rest)
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-live.txt
+
+      - name: Forecast tomorrow and score past days
+        env:
+          EPIAS_USERNAME: ${{ secrets.EPIAS_USERNAME }}
+          EPIAS_PASSWORD: ${{ secrets.EPIAS_PASSWORD }}
+        run: python 12_live_daily.py
+
+      - name: Commit the forecast (timestamped proof)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/live
+          if git diff --cached --quiet; then echo "Nothing new"; exit 0; fi
+          git commit -m "Live forecast issued $(TZ=Europe/Istanbul date +'%Y-%m-%d %H:%M') Istanbul"
+          git push
