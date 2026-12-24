@@ -1,13 +1,21 @@
-# Prévision en direct : chaque jour vers 11 h 20 (Istanbul), l'IA prévoit le lendemain,
-# puis le fichier est enregistré (commit) dans le dépôt AVANT le jour prévu.
+# Prévision en direct (Istanbul = UTC+3) :
+#   ~10:30 : contrôle rapide - la prévision officielle de demain est-elle déjà publiée ?
+#   ~11:20 : l'IA prévoit demain ; le fichier est enregistré (commit) AVANT le jour prévu.
 # Identifiants EPİAŞ : Settings > Secrets and variables > Actions
 #   EPIAS_USERNAME, EPIAS_PASSWORD  (jamais dans le code, masqués dans les journaux)
 name: daily-forecast
 
 on:
   schedule:
-    - cron: "20 8 * * *"        # 08:20 UTC = 11:20 Istanbul (UTC+3) ; GitHub peut démarrer en retard
+    - cron: "30 7 * * *"        # 07:30 UTC = 10:30 Istanbul : contrôle seul
+    - cron: "20 8 * * *"        # 08:20 UTC = 11:20 Istanbul : prévision ; GitHub peut démarrer en retard
   workflow_dispatch:            # bouton « Run workflow » pour lancer à la main
+    inputs:
+      mode:
+        description: "forecast = full daily run, snapshot = official-forecast check only"
+        type: choice
+        options: [forecast, snapshot]
+        default: forecast
 
 permissions:
   contents: write               # autorise le commit des fichiers de prévision
@@ -23,6 +31,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Choose mode
+        run: |
+          if [ "${{ github.event.schedule }}" = "30 7 * * *" ] || [ "${{ inputs.mode }}" = "snapshot" ]; then
+            echo "MODE=snapshot" >> "$GITHUB_ENV"
+          else
+            echo "MODE=forecast" >> "$GITHUB_ENV"
+          fi
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -30,27 +46,36 @@ jobs:
           cache-dependency-path: requirements-live.txt
 
       - name: Cache the Chronos-2 model
+        if: env.MODE == 'forecast'
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
           key: hf-chronos-2-v1
 
-      - name: Install (PyTorch CPU only, then the rest)
+      - name: Install (forecast run - PyTorch CPU only, then the rest)
+        if: env.MODE == 'forecast'
         run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install -r requirements-live.txt
 
-      - name: Forecast tomorrow and score past days
+      - name: Install (snapshot run - light)
+        if: env.MODE == 'snapshot'
+        run: pip install pandas numpy requests
+
+      - name: Run
         env:
           EPIAS_USERNAME: ${{ secrets.EPIAS_USERNAME }}
           EPIAS_PASSWORD: ${{ secrets.EPIAS_PASSWORD }}
-        run: python 12_live_daily.py
+        run: |
+          if [ "$MODE" = "snapshot" ]; then python 12_live_daily.py --snapshot-only; else python 12_live_daily.py; fi
 
-      - name: Commit the forecast (timestamped proof)
+      - name: Commit (timestamped proof)
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/live
           if git diff --cached --quiet; then echo "Nothing new"; exit 0; fi
-          git commit -m "Live forecast issued $(TZ=Europe/Istanbul date +'%Y-%m-%d %H:%M') Istanbul"
+          if [ "$MODE" = "snapshot" ]; then MSG="Official-forecast check"; else MSG="Live forecast issued"; fi
+          git commit -m "$MSG $(TZ=Europe/Istanbul date +'%Y-%m-%d %H:%M') Istanbul"
+          git pull --rebase
           git push
