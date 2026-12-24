@@ -79,7 +79,7 @@
 
   <section class="prose">
     <h2>When does EPİAŞ publish its forecast?</h2>
-    <p>At each daily run, the page also records whether the official forecast for tomorrow is already published, and for how many hours.
+    <p>Twice a day, at ~10:30 (a quick check before the 11:00 decision) and at the daily forecast run, the page records whether the official forecast for tomorrow is already published, and for how many hours.
       If it usually appears after 11:00, the official forecast uses more recent information than the AI.</p>
     <table id="t-log"></table>
   </section>
@@ -176,7 +176,7 @@ fetch("live.json", { cache: "no-store" }).then(r => r.json()).then(D => {
     mk("c-hourly").setOption({ animation:false, grid:{ left:58, right:16, top:40, bottom:60 },
       legend:{ top:0, left:0, textStyle:{ color:C.ink2 }, itemWidth:16, itemHeight:3 },
       tooltip:Object.assign({ trigger:"axis" }, tip),
-      xAxis:Object.assign({ type:"category", data:Hh.t, boundaryGap:false }, axis, { splitLine:{ show:false }, axisLabel:{ color:C.ink2, formatter:v => v.slice(5, 10) } }),
+      xAxis:Object.assign({ type:"category", data:Hh.t, boundaryGap:false }, axis, { splitLine:{ show:false }, axisLabel:{ color:C.ink2, formatter:v => `${v.slice(5, 10)} ${v.slice(11, 13)}h` } }),
       yAxis:Object.assign({ type:"value", min:0 }, axis),
       dataZoom:[{ type:"inside" }, { type:"slider", height:22, bottom:10, borderColor:C.grid, textStyle:{ color:C.ink2 } }],
       series:[{ name:"Official forecast", type:"line", data:Hh.official, symbol:"none", lineStyle:{ width:2, color:C.off }, itemStyle:{ color:C.off } },
@@ -188,8 +188,9 @@ fetch("live.json", { cache: "no-store" }).then(r => r.json()).then(D => {
 
   // journal de publication officielle
   const L = document.getElementById("t-log");
-  L.append(el("tr", {}, ["Checked at (Istanbul)", "For day", "Official hours already published"].map(h => el("th", {}, h))));
-  (D.official_log || []).slice().reverse().forEach(r => L.append(el("tr", {}, [r.checked_at, r.target_day, `${r.official_hours_available} / 24`].map(v => el("td", {}, v)))));
+  L.append(el("tr", {}, ["Checked at (Istanbul)", "Run", "For day", "Official hours already published"].map(h => el("th", {}, h))));
+  (D.official_log || []).slice().reverse().forEach(r => L.append(el("tr", {}, [r.checked_at,
+    r.run === "check" ? "10:30 check" : "daily forecast", r.target_day, `${r.official_hours_available} / 24`].map(v => el("td", {}, v)))));
 }).catch(err => {
   document.getElementById("tiles").replaceChildren(el("div", { className:"empty" }, "Live data not available yet."));
   console.error(err);

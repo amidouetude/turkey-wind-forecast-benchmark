@@ -21,8 +21,10 @@ Ce que fait chaque exécution (aujourd'hui = J-1, demain = J) :
      MAE de l'IA et de la prévision officielle (version archivée) -> scores.
   4. docs/live/live.json : tout ce qu'affiche la page docs/live/index.html.
 
-Usage : python 12_live_daily.py            (refuse avant 11 h 05, heure turque)
-        python 12_live_daily.py --force    (test : lance quand même)
+Usage : python 12_live_daily.py                  (refuse avant 11 h 05, heure turque)
+        python 12_live_daily.py --force          (test : lance quand même)
+        python 12_live_daily.py --snapshot-only  (contrôle de 10 h 30 : note seulement si la
+                                                  prévision officielle de demain existe déjà)
 Connexion EPİAŞ : variables EPIAS_USERNAME / EPIAS_PASSWORD (GitHub Secrets),
 sinon ticket de 00_login.py.
 """
@@ -49,7 +51,8 @@ now = pd.Timestamp.now(tz=TZ)
 today = now.normalize()                                   # J-1
 target = today + pd.Timedelta(days=1)                     # J
 cutoff = today + pd.Timedelta(hours=DECISION_HOUR)        # J-1 11:00
-if now < cutoff + pd.Timedelta(minutes=5) and "--force" not in sys.argv:
+SNAPSHOT_ONLY = "--snapshot-only" in sys.argv
+if now < cutoff + pd.Timedelta(minutes=5) and "--force" not in sys.argv and not SNAPSHOT_ONLY:
     sys.exit(f"Too early ({now:%H:%M}): run after {DECISION_HOUR}:05 Istanbul time, or use --force")
 H = (24 - DECISION_HOUR) + 24                             # 37 h : J-1 11 h -> J 23 h
 print(f"Run at {now:%Y-%m-%d %H:%M} (Istanbul) | decision {cutoff:%Y-%m-%d %H:%M} | "
@@ -72,7 +75,40 @@ def epias_hourly(start, end, tgt):
     return df[["generation", "forecast"]].astype(float)
 
 
+def clean_records(df):
+    """Tableau -> liste de dictionnaires JSON (NaN -> null)."""
+    return df.astype(object).where(df.notna(), None).to_dict(orient="records")
+
+
+def append_official_log(raw, run):
+    """Prévision officielle pour J déjà publiée à cet instant ? -> docs/live/official_log.csv"""
+    off = raw["forecast"][(raw.index >= target) & (raw.index < target + pd.Timedelta(days=1))]
+    off = off[off > 0].resample("1h").mean().dropna()
+    path = LIVE / "official_log.csv"
+    row = pd.DataFrame([{"checked_at": f"{now:%Y-%m-%d %H:%M}", "target_day": f"{target:%Y-%m-%d}",
+                         "official_hours_available": len(off),
+                         "official_daily_mean_MW": round(off.mean(), 1) if len(off) else None,
+                         "run": run}])
+    log = pd.concat([pd.read_csv(path), row]) if path.exists() else row
+    log.to_csv(path, index=False)
+    print(f"Official forecast for {target:%Y-%m-%d} at {now:%H:%M}: {len(off)} of 24 hours already published")
+    return off, log
+
+
 tgt = tgt_from_env_or_file()
+
+# --- Mode contrôle de 10 h 30 : uniquement la photo de la prévision officielle ---------
+if SNAPSHOT_ONLY:
+    raw_t = epias_hourly(target.tz_localize(None), target.tz_localize(None), tgt)
+    _, log = append_official_log(raw_t, "check")
+    js_path = LIVE / "live.json"
+    if js_path.exists():                      # la page affiche le journal mis à jour
+        js = json.loads(js_path.read_text(encoding="utf-8"))
+        js["official_log"] = clean_records(log.tail(30))
+        js_path.write_text(json.dumps(js, separators=(",", ":"), ensure_ascii=False, allow_nan=False),
+                           encoding="utf-8")
+    sys.exit(0)
+
 hist_start = (cutoff - pd.Timedelta(hours=CONTEXT_LEN + 24 * 3)).normalize()
 raw = epias_hourly(hist_start.tz_localize(None), target.tz_localize(None), tgt)
 # Production : uniquement ce qui est observé AVANT la décision (garde-fou anti-fuite)
@@ -135,16 +171,7 @@ else:
           f"(daily mean {fc['q50'].mean():.0f} MW, range {fc['q50'].min():.0f}-{fc['q50'].max():.0f} MW)")
 
 # --- 2. La prévision officielle pour J existe-t-elle déjà ? --------------------------------
-off_now = raw["forecast"][(raw.index >= target) & (raw.index < target + pd.Timedelta(days=1))]
-off_now = off_now[off_now > 0].resample("1h").mean().dropna()
-log_path = LIVE / "official_log.csv"
-row = pd.DataFrame([{"checked_at": f"{now:%Y-%m-%d %H:%M}", "target_day": f"{target:%Y-%m-%d}",
-                     "official_hours_available": len(off_now),
-                     "official_daily_mean_MW": round(off_now.mean(), 1) if len(off_now) else None}])
-log = pd.concat([pd.read_csv(log_path), row]) if log_path.exists() else row
-log.to_csv(log_path, index=False)
-print(f"Official forecast for {target:%Y-%m-%d} at {now:%H:%M}: "
-      f"{len(off_now)} of 24 hours already published")
+off_now, log = append_official_log(raw, "forecast")
 
 # --- 3. Notation des jours passés complets ------------------------------------------------
 act = raw[raw.index < today].resample("1h").mean()          # jours entièrement passés
@@ -178,7 +205,7 @@ out = {"updated": f"{now:%Y-%m-%d %H:%M}", "target_day": f"{target:%Y-%m-%d}",
                     **{c: r0(pd.read_csv(fc_path)[c]) for c in QCOLS}},
        "official_now": ({"t": [f"{t:%H:%M}" for t in off_now.index], "v": r0(off_now)}
                         if len(off_now) else None),
-       "official_log": log.tail(30).astype(object).where(log.tail(30).notna(), None).to_dict(orient="records"),
+       "official_log": clean_records(log.tail(30)),
        "scores": rows}
 if hourly:
     hh = pd.concat(hourly).tail(24 * 30)

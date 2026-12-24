@@ -123,7 +123,9 @@ Chaque jour à ~11 h 20 (Istanbul), GitHub lance `12_live_daily.py` :
    -> `docs/live/forecasts/<jour>.csv`, enregistré (commit) AVANT le jour prévu :
    l'horodatage Git est la preuve publique d'absence de fuite ;
 2. photo de la prévision officielle pour le lendemain à cet instant
-   -> `docs/live/official_log.csv` (répond à « EPİAŞ publie-t-elle avant 11 h ? ») ;
+   -> `docs/live/official_log.csv` ; un second lancement vers 10 h 30
+   (`12_live_daily.py --snapshot-only`, colonne run = check) ne fait que cette photo :
+   il répond à « EPİAŞ publie-t-elle avant 11 h ? » ;
 3. notation des jours passés -> `docs/live/scores.csv`, `docs/live/live.json` ;
 4. page : `docs/live/index.html` (lit live.json).
 
