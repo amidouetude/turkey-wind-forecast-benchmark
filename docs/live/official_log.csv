@@ -6,3 +6,4 @@ checked_at,target_day,official_hours_available,official_daily_mean_MW,run
 2026-12-25 10:33,2026-12-26,24,6472.2,check
 2026-12-25 11:28,2026-12-26,24,6472.2,forecast
 2026-12-26 10:32,2026-12-27,24,7849.2,check
+2026-12-26 11:26,2026-12-27,24,7849.2,forecast
