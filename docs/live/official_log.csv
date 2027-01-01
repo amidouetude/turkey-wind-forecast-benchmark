@@ -18,3 +18,4 @@ checked_at,target_day,official_hours_available,official_daily_mean_MW,run
 2026-12-31 10:32,2027-01-01,24,8036.6,check
 2026-12-31 11:28,2027-01-01,24,8036.6,forecast
 2027-01-01 10:33,2027-01-02,24,9574.2,check
+2027-01-01 11:29,2027-01-02,24,9574.2,forecast
